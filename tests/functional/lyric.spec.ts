@@ -224,3 +224,47 @@ test.group('Lyrics - message language', () => {
     assert.equal(response.body().message, getMessages('en').success())
   })
 })
+
+test.group('Errors - always JSON', () => {
+  const BASE = `http://127.0.0.1:${Env.get('PORT')}`
+
+  test('404 for an unknown route returns JSON (es)', async ({ client, assert }) => {
+    const response = await client.get('api/v1/no-existe').header('accept-language', 'es')
+    response.assertStatus(404)
+    response.assertBodyContains({ type: 'E_NOT_FOUND', status: 404, title: getMessages('es').notFound() })
+    assert.include(response.header('content-type'), 'application/json')
+  })
+
+  test('404 returns JSON even when the client asks for HTML', async ({ client, assert }) => {
+    const response = await client.get('nope').header('accept', 'text/html').header('accept-language', 'en')
+    response.assertStatus(404)
+    assert.include(response.header('content-type'), 'application/json')
+    response.assertBodyContains({ type: 'E_NOT_FOUND', status: 404, title: getMessages('en').notFound() })
+  })
+
+  test('GET on the lyrics endpoint returns a JSON 404', async ({ client }) => {
+    const response = await client.get(URL)
+    response.assertStatus(404)
+    response.assertBodyContains({ type: 'E_NOT_FOUND', status: 404 })
+  })
+
+  test('malformed JSON body returns a JSON 400', async ({ assert }) => {
+    const response = await fetch(`${BASE}/${URL}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': API_KEY, 'accept-language': 'es' },
+      body: '{roto',
+    })
+    assert.equal(response.status, 400)
+    assert.include(response.headers.get('content-type') ?? '', 'application/json')
+    const body = (await response.json()) as Record<string, unknown>
+    assert.equal(body.type, 'E_INVALID_JSON')
+    assert.equal(body.status, 400)
+    assert.equal(body.title, getMessages('es').invalidJson())
+  })
+
+  test('body over the JSON limit returns a JSON 413', async ({ client }) => {
+    const response = await post(client, { isSync: false, lyrics: 'a'.repeat(300 * 1024) })
+    response.assertStatus(413)
+    response.assertBodyContains({ type: 'E_PAYLOAD_TOO_LARGE', status: 413 })
+  })
+})

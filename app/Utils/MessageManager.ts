@@ -14,6 +14,14 @@ export interface Messages {
   unauthorizedDetails(): string
   internalError(): string
   internalErrorDetails(): string
+  notFound(): string
+  notFoundDetails(method: string, url: string): string
+  invalidJson(): string
+  invalidJsonDetails(): string
+  payloadTooLarge(): string
+  payloadTooLargeDetails(): string
+  badRequest(): string
+  badRequestDetails(): string
 }
 
 const SUPPORTED: Language[] = ['es', 'en']
@@ -63,6 +71,14 @@ const messages: Record<Language, Messages> = {
       'Parece que no tienes los permisos necesarios para acceder a este recurso 🚫',
     internalError: () => 'Error interno del servidor 💥',
     internalErrorDetails: () => 'Algo salió mal de nuestro lado. Inténtalo de nuevo más tarde 🛠️',
+    notFound: () => 'Recurso no encontrado 🔍',
+    notFoundDetails: (method, url) => `La ruta ${method} ${url} no existe 🚫`,
+    invalidJson: () => 'JSON no válido 🚫',
+    invalidJsonDetails: () => 'El cuerpo de la petición no es un JSON válido 📄❌',
+    payloadTooLarge: () => 'Petición demasiado grande 📦',
+    payloadTooLargeDetails: () => 'El cuerpo de la petición supera el tamaño permitido 📄❌',
+    badRequest: () => 'Petición no válida 🚫',
+    badRequestDetails: () => 'No se pudo procesar la petición 📄❌',
   },
   en: {
     fieldsRequired: () => 'Fields required 😭',
@@ -80,6 +96,14 @@ const messages: Record<Language, Messages> = {
       "It seems you don't have the necessary permissions to access this resource 🚫",
     internalError: () => 'Internal server error 💥',
     internalErrorDetails: () => 'Something went wrong on our side. Please try again later 🛠️',
+    notFound: () => 'Resource not found 🔍',
+    notFoundDetails: (method, url) => `The route ${method} ${url} does not exist 🚫`,
+    invalidJson: () => 'Invalid JSON 🚫',
+    invalidJsonDetails: () => 'The request body is not valid JSON 📄❌',
+    payloadTooLarge: () => 'Request too large 📦',
+    payloadTooLargeDetails: () => 'The request body exceeds the allowed size 📄❌',
+    badRequest: () => 'Bad request 🚫',
+    badRequestDetails: () => 'The request could not be processed 📄❌',
   },
 }
 

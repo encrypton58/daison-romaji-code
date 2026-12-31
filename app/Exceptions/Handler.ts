@@ -83,6 +83,50 @@ export default class ExceptionHandler extends HttpExceptionHandler {
       return ctx.response.status(HttpConstants.INTERNAL_SERVER_ERROR_CODE).json(errorResponse)
     }
 
-    return super.handle(error, ctx)
+    // Cualquier otro error 4xx (ruta inexistente, JSON mal formado, body muy grande...)
+    // se responde siempre en JSON con el formato ErrorResponse, nunca en HTML.
+    return ctx.response.status(status).json(this.clientError(error, status, ctx))
+  }
+
+  private clientError(error: any, status: number, ctx: HttpContextContract): ErrorResponse {
+    const m = getMessages(ctx.language ?? resolveLanguage(ctx.request.header('accept-language')))
+
+    if (error?.code === 'E_ROUTE_NOT_FOUND') {
+      return new ErrorResponse(
+        ServerConstants.E_NOT_FOUND,
+        m.notFound(),
+        HttpConstants.NOT_FOUND_CODE,
+        m.notFoundDetails(ctx.request.method(), ctx.request.url())
+      )
+    }
+
+    if (error instanceof SyntaxError || error?.type === 'entity.parse.failed') {
+      return new ErrorResponse(
+        ServerConstants.E_INVALID_JSON,
+        m.invalidJson(),
+        status,
+        m.invalidJsonDetails()
+      )
+    }
+
+    if (error?.code === 'E_REQUEST_ENTITY_TOO_LARGE') {
+      return new ErrorResponse(
+        ServerConstants.E_PAYLOAD_TOO_LARGE,
+        m.payloadTooLarge(),
+        status,
+        m.payloadTooLargeDetails()
+      )
+    }
+
+    if (status === HttpConstants.NOT_FOUND_CODE) {
+      return new ErrorResponse(
+        ServerConstants.E_NOT_FOUND,
+        m.notFound(),
+        status,
+        m.notFoundDetails(ctx.request.method(), ctx.request.url())
+      )
+    }
+
+    return new ErrorResponse(ServerConstants.E_BAD_REQUEST, m.badRequest(), status, m.badRequestDetails())
   }
 }

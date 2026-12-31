@@ -83,10 +83,15 @@ Errores: `{ "type", "title", "status", "detail", "more"? }`
 
 | Status | type | Causa |
 |---|---|---|
-| 400 | `E_BAD_REQUEST` | LRC inválido |
+| 400 | `E_BAD_REQUEST` | LRC inválido u otra petición no válida |
+| 400 | `E_INVALID_JSON` | El body no es JSON válido |
 | 401 | `E_UNAUTHORIZED` | API key ausente o incorrecta |
+| 404 | `E_NOT_FOUND` | La ruta no existe |
+| 413 | `E_PAYLOAD_TOO_LARGE` | El body supera 256 KB |
 | 422 | `E_FIELDS_REQUIRED` | Campos inválidos; `more: [{ code, field, message }]` |
 | 500 | `E_INTERNAL_ERROR` | Error interno |
+
+Todos los errores se responden siempre en JSON, aunque el cliente pida HTML.
 
 Ejemplo:
 
