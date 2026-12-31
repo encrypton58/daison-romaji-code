@@ -8,7 +8,6 @@
   "aliases": {
     "App": "app",
     "Config": "config",
-    "Database": "database",
     "Contracts": "contracts"
   },
   "preloads": [
@@ -19,18 +18,20 @@
     "./providers/AppProvider",
     "@adonisjs/core"
   ],
-  "metaFiles": [
-    {
-      "pattern": "public/**",
-      "reloadServer": false
-    }
-  ],
+  "metaFiles": [],
   "tests": {
     "suites": [
       {
         "name": "functional",
         "files": [
           "tests/functional/**/*.spec(.ts|.js)"
+        ],
+        "timeout": 60000
+      },
+      {
+        "name": "unit",
+        "files": [
+          "tests/unit/**/*.spec(.ts|.js)"
         ],
         "timeout": 60000
       }

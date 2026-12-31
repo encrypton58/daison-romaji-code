@@ -22,4 +22,5 @@ export default Env.rules({
 	DRIVE_DISK: Env.schema.enum(['local'] as const),
 	NODE_ENV: Env.schema.enum(['development', 'production', 'test'] as const),
 	ANDROID_APP_KEY: Env.schema.string(),
+	LOG_LEVEL: Env.schema.string.optional(),
 })

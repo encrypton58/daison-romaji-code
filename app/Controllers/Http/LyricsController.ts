@@ -1,79 +1,89 @@
 import type { HttpContextContract } from '@ioc:Adonis/Core/HttpContext'
+import { schema, rules, validator } from '@ioc:Adonis/Core/Validator'
 import HttpConstants from 'App/Constants/HttpConstants'
 import ServerConstants from 'App/Constants/ServerConstants'
-import StatusConstanst from 'App/Constants/StatusConstanst'
-import BadRequestException from 'App/Exceptions/BadRequestException'
+import StatusConstants from 'App/Constants/StatusConstants'
+import ApiException from 'App/Exceptions/ApiException'
 import ErrorResponse from 'App/Models/ErrorResponse'
-import MessageManager from 'App/Utils/MessageManager'
-import { schema } from '@ioc:Adonis/Core/Validator'
-import { romanizeLine } from 'App/Utils/Romaji'
+import { getMessages, Language } from 'App/Utils/MessageManager'
+import { romanizeLine, romanizeText } from 'App/Utils/Romaji'
+
+export const MAX_LYRICS_LENGTH = 20000
+
+const LEADING_TAGS_REGEX = /^((?:\[[^\]]*\])+)\s*(.*)$/
+const TIME_TAG_REGEX = /^\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]$/
+const KANA_REGEX = /[\u3040-\u30ff\u31f0-\u31ff\uff66-\uff9f]/
 
 export default class LyricsController {
-    public async index({ request, response }: HttpContextContract) {
-        const payload = await request.validate({
-            schema: schema.create({
-                isSync: schema.boolean(),
-                lyrics: schema.string({ trim: true }),
-            }),
-            messages: {
-                required: MessageManager.required('{{field}}')
-            }
-        });
+  public async romanize(ctx: HttpContextContract) {
+    const { request, response } = ctx
+    const m = getMessages(ctx.language)
 
-        const { isSync, lyrics } = payload;
+    const payload = await request.validate({
+      schema: schema.create({
+        isSync: schema.boolean(),
+        lyrics: schema.string({ trim: true }, [rules.maxLength(MAX_LYRICS_LENGTH)]),
+      }),
+      reporter: validator.reporters.api,
+      messages: {
+        required: m.required('{{ field }}'),
+        boolean: m.boolean('{{ field }}'),
+        string: m.string('{{ field }}'),
+        maxLength: m.maxLength('{{ field }}', '{{ options.maxLength }}' as any),
+      },
+    })
 
-        if (isSync) {
-            if (!this.isLrcFormat(lyrics)) {
-                return this.badRequest();
-            }
+    const { isSync, lyrics } = payload
 
-            const lines = this.parseLrcLines(lyrics);
-            if (!lines.length) {
-                return this.badRequest();
-            }
+    const result = isSync
+      ? await this.romanizeLrc(lyrics, ctx.language)
+      : await romanizeText(lyrics)
 
-            const romanized = await romanizeLine(lines.map(l => l.text).join('\n'));
-            const romanizedLines = romanized.split('\n');
+    return response.status(HttpConstants.SUCCESS_CODE).json({
+      statusCode: StatusConstants.SUCCESS_STATUS_CODE,
+      message: m.success(),
+      resultSet: { lyrics: result },
+    })
+  }
 
-            const lrc = lines.map((line, i) =>
-                `[${line.time}] ${romanizedLines[i]?.replace(/\s+/g, ' ').trim() || ''}`
-            ).join('\n');
+  private async romanizeLrc(lyrics: string, language: Language): Promise<string> {
+    const textHasKana = KANA_REGEX.test(lyrics)
+    const output: string[] = []
+    let hasTimeLine = false
 
-            return response.status(HttpConstants.SUCCESS_CODE).json({
-                statusCode: StatusConstanst.SUCCESS_STATUS_CODE,
-                message: MessageManager.success(),
-                resultSet: { lyrics: lrc },
-            });
-        }
+    for (const line of lyrics.split(/\r?\n/)) {
+      const match = line.match(LEADING_TAGS_REGEX)
+      if (!match) continue
 
-        // Not sync, just romanize the whole text
-        const romanizedText = await romanizeLine(lyrics);
-        return response.status(HttpConstants.SUCCESS_CODE).json({
-            statusCode: StatusConstanst.SUCCESS_STATUS_CODE,
-            message: MessageManager.success(),
-            resultSet: { lyrics: romanizedText },
-        });
+      const tags = match[1]
+      const text = match[2]
+      const tagList = tags.match(/\[[^\]]*\]/g) ?? []
+
+      if (tagList.every((tag) => TIME_TAG_REGEX.test(tag))) {
+        hasTimeLine = true
+        const romanized = text ? await romanizeLine(text, { textHasKana }) : ''
+        output.push(`${tags} ${romanized}`)
+      } else {
+        output.push(line)
+      }
     }
 
-    private isLrcFormat(content: string): boolean {
-        return !!content && /\[\d{2}:\d{2}(?:\.\d{1,3})?\]/.test(content);
+    if (!hasTimeLine) {
+      this.invalidLrc(language)
     }
 
-    private parseLrcLines(lyrics: string) {
-        return lyrics.split('\n').reduce<{ time: string; text: string }[]>((acc, line) => {
-            const match = line.match(/^\[(.*?)\]\s*(.*)$/);
-            if (match) acc.push({ time: match[1], text: match[2] });
-            return acc;
-        }, []);
-    }
+    return output.join('\n')
+  }
 
-    private badRequest() {
-        const errorResponse = new ErrorResponse(
-            ServerConstants.E_BAD_REQUEST,
-            MessageManager.contentTypeNotAllowed(),
-            HttpConstants.BAD_REQUEST_CODE,
-            MessageManager.contentTypeNotAllowedDetails()
-        );
-        throw new BadRequestException(errorResponse);
-    }
+  private invalidLrc(language: Language): never {
+    const m = getMessages(language)
+    throw new ApiException(
+      new ErrorResponse(
+        ServerConstants.E_BAD_REQUEST,
+        m.invalidLrcFormat(),
+        HttpConstants.BAD_REQUEST_CODE,
+        m.invalidLrcFormatDetails()
+      )
+    )
+  }
 }

@@ -1,103 +1,88 @@
-export default {
-    language: 'en',
+export type Language = 'es' | 'en'
 
-    fieldsRequired(): string {
-        switch (this.language) {
-            case 'es':
-                return `Campos requeridos 😭`
-            case 'en':
-                return `Fields required 😭`
-            default:
-                return `Fields required 😭`
+export interface Messages {
+  fieldsRequired(): string
+  fieldsRequiredDetails(): string
+  invalidLrcFormat(): string
+  invalidLrcFormatDetails(): string
+  required(field: string): string
+  boolean(field: string): string
+  string(field: string): string
+  maxLength(field: string, max: number | string): string
+  success(): string
+  unauthorized(): string
+  unauthorizedDetails(): string
+  internalError(): string
+  internalErrorDetails(): string
+}
+
+const SUPPORTED: Language[] = ['es', 'en']
+const DEFAULT_LANGUAGE: Language = 'en'
+
+export function resolveLanguage(header?: string | null): Language {
+  if (!header) return DEFAULT_LANGUAGE
+
+  const candidates = header
+    .split(',')
+    .map((part, index) => {
+      const [tag, ...params] = part.trim().split(';')
+      let q = 1
+      for (const param of params) {
+        const [key, value] = param.trim().split('=')
+        if (key === 'q') {
+          const parsed = parseFloat(value)
+          q = Number.isNaN(parsed) ? 0 : parsed
         }
-    },
+      }
+      return { lang: tag.trim().split('-')[0].toLowerCase(), q, index }
+    })
+    .filter((c) => c.lang && c.q > 0)
+    .sort((a, b) => b.q - a.q || a.index - b.index)
 
-    fieldsRequiredDetails(): string {
-        switch (this.language) {
-            case 'es':
-                return `El formulario está un poco vacío 📄❌. Necesitamos algunos datos para seguir adelante 🏃‍♂️‍➡️`
-            case 'en':
-                return `Required fields have not been filled 😭`
-            default:
-                return `Required fields have not been filled 😭`
-        }
-    },
+  for (const { lang } of candidates) {
+    if ((SUPPORTED as string[]).includes(lang)) return lang as Language
+  }
+  return DEFAULT_LANGUAGE
+}
 
-    contentTypeNotAllowed(): string {
-        switch (this.language) {
-            case 'es':
-                return `Tipo de contenido no permitido 🚫`
-            case 'en':
-                return `Content type not allowed 🚫`
-            default:
-                return `Content type not allowed 🚫`
-        }
-    },
+const messages: Record<Language, Messages> = {
+  es: {
+    fieldsRequired: () => 'Campos requeridos 😭',
+    fieldsRequiredDetails: () =>
+      'El formulario está un poco vacío 📄❌. Necesitamos algunos datos para seguir adelante 🏃‍♂️‍➡️',
+    invalidLrcFormat: () => 'Formato LRC no válido 🚫',
+    invalidLrcFormatDetails: () =>
+      'Las letras sincronizadas deben tener líneas con marcas de tiempo como [00:12.34] 📄❌',
+    required: (field) => `El campo ${field} es obligatorio`,
+    boolean: (field) => `El campo ${field} debe ser verdadero o falso`,
+    string: (field) => `El campo ${field} debe ser texto`,
+    maxLength: (field, max) => `El campo ${field} no debe superar ${max} caracteres`,
+    success: () => 'Se obtuvo la información correctamente 😎',
+    unauthorized: () => 'No estás autorizado para acceder a este recurso 🚫',
+    unauthorizedDetails: () =>
+      'Parece que no tienes los permisos necesarios para acceder a este recurso 🚫',
+    internalError: () => 'Error interno del servidor 💥',
+    internalErrorDetails: () => 'Algo salió mal de nuestro lado. Inténtalo de nuevo más tarde 🛠️',
+  },
+  en: {
+    fieldsRequired: () => 'Fields required 😭',
+    fieldsRequiredDetails: () => 'Required fields have not been filled 😭',
+    invalidLrcFormat: () => 'Invalid LRC format 🚫',
+    invalidLrcFormatDetails: () =>
+      'Synced lyrics must have lines with timestamps like [00:12.34] 📄❌',
+    required: (field) => `The field ${field} is required`,
+    boolean: (field) => `The field ${field} must be true or false`,
+    string: (field) => `The field ${field} must be text`,
+    maxLength: (field, max) => `The field ${field} must not exceed ${max} characters`,
+    success: () => 'The information was obtained correctly 😎',
+    unauthorized: () => 'You are not authorized to access this resource 🚫',
+    unauthorizedDetails: () =>
+      "It seems you don't have the necessary permissions to access this resource 🚫",
+    internalError: () => 'Internal server error 💥',
+    internalErrorDetails: () => 'Something went wrong on our side. Please try again later 🛠️',
+  },
+}
 
-    required(field: string): string {
-        switch (this.language) {
-            case 'es':
-                return `El campo ${field} no es correcto 😭`
-            case 'en':
-                return `Field ${field} not correct 😭`
-            default:
-                return `Field ${field} not correct 😭`
-        }
-    },
-
-    fieldsRequiredMoreDetails(): string {
-        switch (this.language) {
-            case 'es':
-                return `Necesitamos más información sobre los campos requeridos 📄❌`
-            case 'en':
-                return `We need more information about the required fields 📄❌`
-            default:
-                return `We need more information about the required fields 📄❌`
-        }
-    },
-
-    contentTypeNotAllowedDetails(): string {
-        switch (this.language) {
-            case 'es':
-                return `El tipo de contenido que has enviado no es compatible 📄❌`
-            case 'en':
-                return `The content type you have sent is not allowed 📄❌`
-            default:
-                return `The content type you have sent is not allowed 📄❌`
-        }
-    },
-
-    success(): string {
-        switch (this.language) {
-            case 'es':
-                return `Se obtuvo la información correctamente 😎`
-            case 'en':
-                return `The information was obtained correctly 😎`
-            default:
-                return `The information was obtained correctly 😎`
-        }
-    },
-
-    unauthorized(): string {
-        switch (this.language) {
-            case 'es':
-                return `No estás autorizado para acceder a este recurso 🚫`
-            case 'en':
-                return `You are not authorized to access this resource 🚫`
-            default:
-                return `You are not authorized to access this resource 🚫`
-        }
-    },
-
-    unauthorizedDetails(): string {
-        switch (this.language) {
-            case 'es':
-                return `Parece que no tienes los permisos necesarios para acceder a este recurso 🚫`
-            case 'en':
-                return `It seems you don't have the necessary permissions to access this resource 🚫`
-            default:
-                return `It seems you don't have the necessary permissions to access this resource 🚫`
-        }
-    }
-
+export function getMessages(language: Language): Messages {
+  return messages[language] ?? messages[DEFAULT_LANGUAGE]
 }

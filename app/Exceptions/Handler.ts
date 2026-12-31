@@ -7,53 +7,82 @@
 | the following class. You can learn more about exception handling by
 | reading docs.
 |
-| The exception handler extends a base `HttpExceptionHandler` which is not
-| mandatory, however it can do lot of heavy lifting to handle the errors
-| properly.
-|
 */
 
-import Logger from "@ioc:Adonis/Core/Logger";
-import HttpExceptionHandler from "@ioc:Adonis/Core/HttpExceptionHandler";
-import HttpConstants from "App/Constants/HttpConstants";
-import ServerConstants from "App/Constants/ServerConstants";
-import { HttpContextContract } from '@ioc:Adonis/Core/HttpContext'
-import BadRequestException from "./BadRequestException";
-import ErrorResponse from "App/Models/ErrorResponse";
-import MessageManager from "App/Utils/MessageManager";
+import Logger from '@ioc:Adonis/Core/Logger'
+import HttpExceptionHandler from '@ioc:Adonis/Core/HttpExceptionHandler'
+import type { HttpContextContract } from '@ioc:Adonis/Core/HttpContext'
+import HttpConstants from 'App/Constants/HttpConstants'
+import ServerConstants from 'App/Constants/ServerConstants'
+import ApiException from 'App/Exceptions/ApiException'
+import ErrorResponse from 'App/Models/ErrorResponse'
+import ErrorDetailModel from 'App/Models/ErrorDetailModel'
+import { getMessages, resolveLanguage } from 'App/Utils/MessageManager'
+
+const asString = (value: unknown): string => (typeof value === 'string' ? value : String(value ?? ''))
+
+function mapValidationMessages(messages: unknown): ErrorDetailModel[] {
+  const details: ErrorDetailModel[] = []
+
+  // API reporter: { errors: [{ rule, field, message }] }
+  const errors = (messages as { errors?: unknown } | null | undefined)?.errors
+  if (Array.isArray(errors)) {
+    for (const item of errors) {
+      const e = (item ?? {}) as Record<string, unknown>
+      details.push(new ErrorDetailModel(asString(e.rule), asString(e.field), asString(e.message)))
+    }
+    return details
+  }
+
+  // Vanilla reporter: { [field]: string[] }
+  if (messages && typeof messages === 'object') {
+    for (const [field, list] of Object.entries(messages as Record<string, unknown>)) {
+      const items = Array.isArray(list) ? list : [list]
+      for (const message of items) {
+        details.push(new ErrorDetailModel('validation', field, asString(message)))
+      }
+    }
+  }
+  return details
+}
 
 export default class ExceptionHandler extends HttpExceptionHandler {
   constructor() {
-    super(Logger);
+    super(Logger)
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   public async handle(error: any, ctx: HttpContextContract) {
+    const language = ctx.language ?? resolveLanguage(ctx.request.header('accept-language'))
+    const m = getMessages(language)
 
-    if (error.code == ServerConstants.E_BAD_REQUEST) {
-      return ctx.response.status(HttpConstants.BAD_REQUEST_CODE).json(
-        (error as BadRequestException).errorResponse
-      )
+    if (error instanceof ApiException) {
+      return ctx.response.status(error.errorResponse.status).json(error.errorResponse)
     }
 
-    if (error.code == ServerConstants.E_UNAUTHORIZED) {
+    if (error?.code === 'E_VALIDATION_FAILURE') {
       const errorResponse = new ErrorResponse(
-        ServerConstants.E_UNAUTHORIZED,
-        MessageManager.unauthorized(),
-        ctx.response.getStatus(),
-        MessageManager.unauthorizedDetails()
+        ServerConstants.E_FIELDS_REQUIRED,
+        m.fieldsRequired(),
+        HttpConstants.UNPROCESSABLE_ENTITY_CODE_HTTP,
+        m.fieldsRequiredDetails()
       )
-      return ctx.response.status(HttpConstants.UNAUTHORIZED_CODE).json(errorResponse)
-    }
-
-    if (ctx.response.getStatus() == HttpConstants.UNPROCESSABLE_ENTITY_CODE_HTTP) {
-      const errorResponse = new ErrorResponse(
-        ServerConstants.E_FIELDS_REQUIRED_CODE,
-        MessageManager.fieldsRequired(),
-        ctx.response.getStatus(),
-        MessageManager.fieldsRequiredDetails())
+      errorResponse.setMore(mapValidationMessages(error.messages))
       return ctx.response.status(HttpConstants.UNPROCESSABLE_ENTITY_CODE_HTTP).json(errorResponse)
     }
 
-    return super.handle(error, ctx);
+    const status = error?.status
+    if (typeof status !== 'number' || status >= 500) {
+      this.logger.error(error)
+      const errorResponse = new ErrorResponse(
+        ServerConstants.E_INTERNAL_ERROR,
+        m.internalError(),
+        HttpConstants.INTERNAL_SERVER_ERROR_CODE,
+        m.internalErrorDetails()
+      )
+      return ctx.response.status(HttpConstants.INTERNAL_SERVER_ERROR_CODE).json(errorResponse)
+    }
+
+    return super.handle(error, ctx)
   }
 }

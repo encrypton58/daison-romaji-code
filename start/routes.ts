@@ -21,7 +21,5 @@
 import Route from "@ioc:Adonis/Core/Route";
 
 Route.group(() => {
-  Route.group(() => {
-    Route.post("/lyrics", "LyricsController.index").middleware('apiKey')
-  }).prefix("v1").middleware('language')
-}).prefix("api")
+  Route.post("/lyrics", "LyricsController.romanize").middleware('apiKey')
+}).prefix("api/v1").middleware('language')
